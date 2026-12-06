@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QUIZ APP — Evaluation Engine</title>
+    <meta name="description" content="QUIZ APP — Evaluation Engine interaktif dengan mode Kahoot, Match Up, Memory Card, Quiz Bareng real-time, dan audio pixel 8-bit.">
+    <!-- Favicon & Google Search / Social Logo -->
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="shortcut icon" href="/logo.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta property="og:title" content="QUIZ APP — Evaluation Engine">
+    <meta property="og:description" content="Sistem Kuis Interaktif Presisi Tinggi & Live Quiz Arena">
+    <meta property="og:image" content="/icon-192.png">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        zinc: {
+                            850: '#151518',
+                            950: '#09090b',
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Early theme init to avoid flash -->
+    <script>
+        (function () {
+            const saved = localStorage.getItem('quiz_pulse_theme');
+            if (saved === 'light') {
+                document.documentElement.classList.remove('dark');
+            } else {
+                document.documentElement.classList.add('dark');
+            }
+        })();
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- PeerJS for WebRTC Live Multiplayer -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <!-- Supabase JS SDK (Google OAuth) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 min-h-screen flex flex-col justify-between overflow-x-hidden antialiased selection:bg-zinc-200 selection:text-zinc-900 dark:selection:bg-zinc-800 dark:selection:text-zinc-100 transition-colors duration-200">
+
+    <!-- Header Navigation -->
+    <header class="border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur sticky top-0 z-50 transition-colors">
+        <div class="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1 sm:gap-2">
+
+            <!-- Modern Logo & Title -->
+            <div class="flex items-center space-x-2.5 sm:space-x-3 cursor-pointer group shrink-0" onclick="app.showHome()">
+                <img src="/logo.png" alt="Quiz App Logo" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shadow-sm border border-zinc-200 dark:border-transparent transition-transform duration-200 group-hover:scale-105">
+                <div class="hidden sm:block">
+                    <h1 class="text-sm font-bold tracking-wider uppercase text-zinc-900 dark:text-zinc-100 leading-tight">QUIZ APP</h1>
+                    <p class="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono tracking-widest uppercase">EVALUATION ENGINE</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+                <!-- Interactive Pixel Audio Control Group -->
+                <div class="relative flex items-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg p-0.5">
+                    <button onclick="sound.toggleMute()" id="audio-btn" title="Mute / Unmute Semua Audio Pixel"
+                        class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-md text-xs font-mono text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition flex items-center space-x-1.5 sm:space-x-2">
+                        <span id="audio-icon-wrap" class="flex items-center"><i data-lucide="volume-2" class="w-3.5 h-3.5 text-emerald-500"></i></span>
+                        <span id="audio-eq" class="pixel-eq playing text-emerald-500 hidden sm:inline-flex" aria-hidden="true">
+                            <span></span><span></span><span></span>
+                        </span>
+                        <span id="audio-status" class="hidden md:inline">Pixel On</span>
+                    </button>
+                    <button onclick="sound.toggleBgm()" id="bgm-btn" title="Toggle Musik Latar 8-Bit (BGM)"
+                        class="hidden sm:flex h-8 px-2 rounded-md text-[11px] font-mono border-l border-zinc-300 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition items-center space-x-1">
+                        <i data-lucide="music" class="w-3 h-3"></i>
+                        <span id="bgm-status" class="hidden lg:inline">BGM</span>
+                    </button>
+                    <button onclick="sound.togglePanel()" id="audio-settings-btn" title="Pengaturan Audio Pixel"
+                        class="h-7 sm:h-8 px-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition flex items-center justify-center">
+                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                    </button>
+
+                    <!-- Audio Popover Panel -->
+                    <div id="audio-panel" class="hidden fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-11 sm:w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-xl p-4 space-y-3 z-50">
+                        <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
+                            <span class="text-[11px] font-pixel text-zinc-800 dark:text-zinc-200">8-BIT AUDIO</span>
+                            <span id="audio-panel-state" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">AKTIF</span>
+                        </div>
+                        <div class="space-y-1.5">
+                            <div class="flex justify-between text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                                <span>Volume Utama</span>
+                                <span id="audio-volume-label">70%</span>
+                            </div>
+                            <input type="range" id="audio-volume-slider" min="0" max="100" value="70" oninput="sound.setVolume(this.value)"
+                                class="w-full accent-emerald-500 cursor-pointer">
+                        </div>
+                        <button onclick="sound.toggleBgm()" id="audio-panel-bgm-btn"
+                            class="w-full px-3 py-2 text-[11px] font-mono rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center justify-between">
+                            <span class="flex items-center space-x-1.5">
+                                <i data-lucide="music" class="w-3.5 h-3.5"></i>
+                                <span>Musik Latar 8-Bit (BGM)</span>
+                            </span>
+                            <span id="audio-panel-bgm-state" class="text-emerald-600 dark:text-emerald-400 font-bold">ON</span>
+                        </button>
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <button onclick="sound.playPowerUp()" class="px-2 py-1.5 text-[11px] font-mono rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+                                Tes Coin SFX
+                            </button>
+                            <button onclick="sound.playVictory()" class="px-2 py-1.5 text-[11px] font-mono rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+                                Tes Fanfare
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dark / Light Mode Toggle -->
+                <button onclick="theme.toggle()" id="theme-btn" title="Ganti Tema Terang / Gelap"
+                    class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg text-xs font-mono border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition flex items-center justify-center space-x-1.5">
+                    <span id="theme-icon-wrap" class="flex items-center"><i data-lucide="sun" class="w-3.5 h-3.5"></i></span>
+                    <span id="theme-label" class="hidden md:inline">Dark</span>
+                </button>
+
+                <!-- Join Live Quiz Button -->
+                <button onclick="multiplayer.openJoinModal()" title="Gabung Quiz Bareng"
+                    class="h-8 sm:h-9 px-2 sm:px-3 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition flex items-center justify-center space-x-1.5">
+                    <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Gabung Quiz</span>
+                </button>
+
+                <!-- Google Auth via Supabase -->
+                <button onclick="auth.loginWithGoogle()" id="auth-login-btn" title="Pilih & Masuk dengan Akun Google"
+                    class="h-8 sm:h-9 px-2 sm:px-3 rounded-lg text-xs font-semibold border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center justify-center space-x-1.5 shadow-sm">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                    </svg>
+                    <span class="hidden md:inline">Login Google</span>
+                </button>
+
+                <div id="auth-user-box" class="hidden h-8 sm:h-9 items-center space-x-0.5 sm:space-x-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg px-1 sm:px-2">
+                    <img id="auth-avatar" src="" alt="Avatar" class="w-5 h-5 rounded-full object-cover hidden shrink-0">
+                    <span id="auth-user-name" class="hidden md:inline text-xs font-mono text-zinc-800 dark:text-zinc-200 max-w-[96px] truncate">User</span>
+                    <button onclick="auth.switchAccount()" title="Ganti Akun Google" class="w-7 h-7 flex items-center justify-center rounded text-zinc-500 hover:text-emerald-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition">
+                        <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="auth.logout()" title="Keluar Akun Google" class="w-7 h-7 flex items-center justify-center rounded text-zinc-500 hover:text-rose-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition">
+                        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- Create Quiz Button -->
+                <button onclick="app.openEditor()" title="Buat Kuis Baru"
+                    class="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 transition flex items-center justify-center space-x-1.5 shadow-sm shrink-0">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Buat Kuis</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 flex-1 w-full">
+
+        <!-- SCREEN 1: HOME DASHBOARD -->
+        <div id="screen-home" class="block space-y-8 sm:space-y-10">
+
+            <!-- Hero Banner + Quick Join Arena -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+                <div class="lg:col-span-2 bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl p-5 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
+                    <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full border border-zinc-300 dark:border-zinc-700/60 bg-zinc-100 dark:bg-zinc-800/40 text-[10px] sm:text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span>Executive Multi-Mode & Live Quiz Arena</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 leading-tight">
+                        Sistem Kuis Interaktif<br>Presisi Tinggi
+                    </h2>
+                    <p class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
+                        Mainkan solo dalam tiga mode (Kahoot, Match Up, Memory Card) atau adakan <strong>Quiz Bareng</strong> real-time ala Quizizz dengan audio 8-bit pixel interaktif dan peringkat langsung!
+                    </p>
+                    <div class="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-2.5">
+                        <button onclick="document.getElementById('repo-section').scrollIntoView({behavior: 'smooth'})"
+                            class="px-3 sm:px-4 py-2.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-bold tracking-wide rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition flex items-center justify-center space-x-2">
+                            <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+                            <span>PILIH KUIS</span>
+                        </button>
+                        <button onclick="app.openAiModal()"
+                            class="px-3 sm:px-4 py-2.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-mono rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 transition flex items-center justify-center space-x-2">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500 dark:text-zinc-300"></i>
+                            <span>AI Generator</span>
+                        </button>
+                        <button onclick="app.exportJSON()"
+                            class="px-3 sm:px-4 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center justify-center space-x-2">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span>Ekspor JSON</span>
+                        </button>
+                        <button type="button" onclick="app.triggerImport()"
+                            class="px-3 sm:px-4 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition flex items-center justify-center space-x-2">
+                            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                            <span>Impor JSON</span>
+                        </button>
+                        <input type="file" id="import-file" accept=".json" class="hidden" onchange="app.importJSON(event)">
+                    </div>
+                </div>
+
+                <!-- Live Quiz Quick Join Box -->
+                <div class="bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-sm">
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-pixel text-emerald-600 dark:text-emerald-400">QUIZ BARENG</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">LIVE RACE</span>
+                        </div>
+                        <h3 class="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100">Gabung Sesi Lomba</h3>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            Bisa ikut <strong>tanpa login</strong>! Masukkan Kode Room dan buat nama Anda agar tampil di dashboard Host &amp; peringkat.
+                        </p>
+                    </div>
+                    <form onsubmit="multiplayer.quickJoin(event)" class="space-y-2.5 sm:space-y-3">
+                        <input type="text" id="home-join-pin" required maxlength="6" placeholder="KODE ROOM (cth: QZ4921)"
+                            class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2.5 text-sm font-mono uppercase tracking-widest text-center text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                        <input type="text" id="home-join-name" required maxlength="18" placeholder="Buat Nama Anda (Tanpa Login)"
+                            class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2.5 text-sm sm:text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                        <button type="submit"
+                            class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold tracking-wide transition flex items-center justify-center space-x-2 shadow-sm">
+                            <i data-lucide="swords" class="w-4 h-4"></i>
+                            <span>GABUNG ARENA</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Quiz Cards Repository Section -->
+            <div id="repo-section" class="space-y-5 sm:space-y-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <i data-lucide="layers" class="w-5 h-5 text-zinc-500 dark:text-zinc-400"></i>
+                        <h3 class="text-base font-semibold tracking-wide text-zinc-900 dark:text-zinc-100">Repositori Kuis</h3>
+                        <span id="quiz-count-badge" class="text-xs font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-900 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-md border border-zinc-200 dark:border-zinc-800">0 Modul</span>
+                        <span id="repo-sync-badge" class="text-[10px] font-mono px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800">Tampilan Awal</span>
+                    </div>
+
+                    <!-- Search Bar & Category Filter -->
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
+                        <div class="relative flex-1 md:w-64">
+                            <i data-lucide="search" class="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3 top-2.5"></i>
+                            <input type="text" id="search-input" oninput="app.filterQuizzes()" placeholder="Cari judul kuis..."
+                                class="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500">
+                        </div>
+                        <select id="category-filter" onchange="app.filterQuizzes()"
+                            class="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 rounded-lg px-3 py-2 focus:outline-none focus:border-zinc-500">
+                            <option value="ALL">Semua Kategori</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="quiz-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                    <!-- Quiz Cards Dynamic Injection -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- SCREEN 2: SOLO GAME ENGINE -->
+        <div id="screen-game" class="hidden space-y-5 sm:space-y-6">
+            <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                <div class="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+                    <button onclick="app.showHome()" class="p-1.5 rounded-lg border border-zinc-300 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition shrink-0">
+                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    </button>
+                    <div class="min-w-0">
+                        <span id="game-mode-badge" class="text-[10px] font-mono uppercase px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded border border-zinc-300 dark:border-zinc-700">MODE</span>
+                        <h3 id="game-title" class="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 truncate">Judul Kuis</h3>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-5 sm:space-x-6 font-mono text-xs shrink-0">
+                    <div>
+                        <span class="text-zinc-500 block text-[10px] uppercase">Waktu</span>
+                        <span id="game-timer" class="text-zinc-900 dark:text-zinc-100 font-bold text-sm">00:00</span>
+                    </div>
+                    <div>
+                        <span class="text-zinc-500 block text-[10px] uppercase">Skor</span>
+                        <span id="game-score" class="text-zinc-900 dark:text-zinc-100 font-bold text-sm">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KAHOOT -->
+            <div id="mode-kahoot" class="hidden space-y-5 sm:space-y-6">
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-8 text-center space-y-3 sm:space-y-4 shadow-sm">
+                    <span id="kahoot-progress" class="text-xs font-mono text-zinc-500">Soal 1 dari 5</span>
+                    <h2 id="kahoot-question" class="text-lg sm:text-xl md:text-2xl font-bold text-zinc-900 dark:text-zinc-100 max-w-2xl mx-auto leading-relaxed">
+                        Pertanyaan akan muncul di sini?
+                    </h2>
+                </div>
+                <div id="kahoot-options" class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4"></div>
+            </div>
+
+            <!-- MATCH UP -->
+            <div id="mode-match" class="hidden space-y-4">
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 text-xs font-mono text-zinc-600 dark:text-zinc-400 flex justify-between">
+                    <span>Klik 1 Istilah (Kiri) lalu klik 1 Definisi (Kanan) yang sesuai.</span>
+                    <span id="match-status-pair">0 / 0 Pasangan</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div id="match-left-column" class="space-y-3"></div>
+                    <div id="match-right-column" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- MEMORY CARD -->
+            <div id="mode-memory" class="hidden space-y-4">
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 text-xs font-mono text-zinc-600 dark:text-zinc-400 flex justify-between">
+                    <span>Temukan pasangan pertanyaan dan jawaban yang cocok.</span>
+                    <span id="memory-stats">Langkah: 0 | Pasangan: 0/0</span>
+                </div>
+                <div id="memory-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
+            </div>
+        </div>
+
+        <!-- SCREEN 3: SOLO RESULT SCOREBOARD & REVIEW JAWABAN -->
+        <div id="screen-result" class="hidden max-w-2xl mx-auto space-y-6">
+            <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center space-y-6 shadow-sm">
+                <div class="w-16 h-16 bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 rounded-full flex items-center justify-center mx-auto text-zinc-900 dark:text-zinc-100">
+                    <i data-lucide="award" class="w-8 h-8"></i>
+                </div>
+                <div>
+                    <span class="text-xs font-mono text-zinc-500 uppercase tracking-widest">Sesi Selesai</span>
+                    <h2 class="text-2xl font-bold text-zinc-900 dark:text-zinc-100 mt-1">Hasil Evaluasi Performa</h2>
+                </div>
+                <div class="grid grid-cols-2 gap-4 border-y border-zinc-200 dark:border-zinc-800 py-6 font-mono">
+                    <div class="bg-zinc-50 dark:bg-zinc-950 p-4 rounded-lg border border-zinc-200 dark:border-zinc-800">
+                        <span class="text-[10px] text-zinc-500 block uppercase">Skor Akhir</span>
+                        <span id="result-score" class="text-2xl font-bold text-zinc-900 dark:text-zinc-100">0</span>
+                    </div>
+                    <div class="bg-zinc-50 dark:bg-zinc-950 p-4 rounded-lg border border-zinc-200 dark:border-zinc-800">
+                        <span class="text-[10px] text-zinc-500 block uppercase">Durasi Total</span>
+                        <span id="result-time" class="text-2xl font-bold text-zinc-900 dark:text-zinc-100">0s</span>
+                    </div>
+                </div>
+                <div class="flex justify-center space-x-3">
+                    <button onclick="app.showHome()" class="px-6 py-2.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold text-xs rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition">
+                        Kembali ke Repositori
+                    </button>
+                </div>
+            </div>
+
+            <!-- Section Review Jawaban -->
+            <div id="result-review-container" class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4 hidden shadow-sm">
+                <h3 class="text-sm font-bold font-mono text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">Review Jawaban Soal</h3>
+                <div id="review-list" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- SCREEN 4: QUIZ EDITOR -->
+        <div id="screen-editor" class="hidden max-w-3xl mx-auto space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+                <div>
+                    <h2 id="editor-screen-title" class="text-lg font-bold text-zinc-900 dark:text-zinc-100">Buat Modul Kuis Baru</h2>
+                    <p class="text-xs text-zinc-500 dark:text-zinc-400">Tambahkan pertanyaan dan opsi jawaban presisi atau gunakan AI Generator.</p>
+                </div>
+                <div class="flex items-center space-x-2 shrink-0">
+                    <button type="button" onclick="app.openAiModal()" class="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs font-mono text-zinc-800 dark:text-zinc-200 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 flex items-center space-x-1.5">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>AI Generator</span>
+                    </button>
+                    <button onclick="app.showHome()" class="px-3 py-1.5 border border-zinc-300 dark:border-zinc-800 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+                        Batal
+                    </button>
+                </div>
+            </div>
+
+            <form id="quiz-form" onsubmit="app.saveQuiz(event)" class="space-y-6">
+                <input type="hidden" id="edit-quiz-id">
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="space-y-1">
+                        <label class="text-xs font-mono text-zinc-500 dark:text-zinc-400 uppercase">Judul Kuis</label>
+                        <input type="text" id="quiz-title-input" required placeholder="Contoh: Pemrograman Web Modern" class="w-full bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-xs font-mono text-zinc-500 dark:text-zinc-400 uppercase">Kategori / Tag</label>
+                        <input type="text" id="quiz-category-input" required placeholder="Contoh: SAINS KOMPUTER" class="w-full bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-500 dark:text-zinc-400 uppercase">Deskripsi Singkat</label>
+                    <textarea id="quiz-desc-input" rows="2" required placeholder="Deskripsi singkat modul evaluasi..." class="w-full bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"></textarea>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2">
+                        <span class="text-xs font-mono text-zinc-700 dark:text-zinc-300 uppercase">Daftar Pertanyaan</span>
+                        <button type="button" onclick="app.addQuestionField()" class="text-xs font-mono text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 px-3 py-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800">
+                            + Tambah Soal
+                        </button>
+                    </div>
+
+                    <div id="questions-builder-container" class="space-y-6"></div>
+                </div>
+
+                <div class="pt-4 flex justify-end">
+                    <button type="submit" class="px-6 py-2.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-semibold rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition">
+                        Simpan Modul Kuis
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- SCREEN 5: MULTIPLAYER LIVE QUIZ ARENA (QUIZIZZ STYLE) -->
+        <div id="screen-multiplayer" class="hidden space-y-6">
+
+            <!-- MP SUB-VIEW 1: LOBBY -->
+            <div id="mp-lobby" class="hidden max-w-4xl mx-auto space-y-5 sm:space-y-6">
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-sm">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span id="mp-role-badge" class="text-[10px] font-pixel px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">HOST</span>
+                                <span id="mp-conn-badge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">Menghubungkan...</span>
+                            </div>
+                            <h2 id="mp-lobby-title" class="text-lg sm:text-xl md:text-2xl font-bold text-zinc-900 dark:text-zinc-100 pt-1">Judul Kuis</h2>
+                            <p id="mp-lobby-meta" class="text-xs font-mono text-zinc-500 dark:text-zinc-400">0 Soal • Durasi 02:00</p>
+                        </div>
+
+                        <div class="w-full md:w-auto bg-zinc-100 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-xl px-5 py-3 text-center space-y-1">
+                            <span class="text-[10px] font-mono uppercase text-zinc-500 block">Kode Room</span>
+                            <div class="flex items-center justify-center space-x-2">
+                                <span id="mp-room-code" class="text-2xl font-bold font-mono tracking-widest text-emerald-600 dark:text-emerald-400">------</span>
+                                <button onclick="multiplayer.copyInvite()" title="Salin Kode & Link Undangan" class="p-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition">
+                                    <i data-lucide="copy" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <span id="mp-copy-feedback" class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 hidden">Link disalin!</span>
+                        </div>
+                    </div>
+
+                    <!-- Joined Players List -->
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                                Peserta di Lobby (<span id="mp-player-count">0</span>)
+                            </h3>
+                            <span class="text-[11px] font-mono text-zinc-500">Bagikan Kode Room atau link undangan</span>
+                        </div>
+                        <div id="mp-lobby-players" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 min-h-[110px]">
+                            <!-- Players injected here -->
+                        </div>
+                    </div>
+
+                    <!-- Host Controls (ONLY visible to Creator / Host) -->
+                    <div id="mp-host-controls" class="hidden pt-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                            Hanya Anda (pembuat soal) yang dapat memulai sesi lomba serentak ini.
+                        </p>
+                        <div class="flex items-center space-x-3 w-full sm:w-auto justify-end">
+                            <button onclick="multiplayer.leaveRoom()" class="px-4 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-mono hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+                                Tutup Room
+                            </button>
+                            <button onclick="multiplayer.hostStartQuiz()" id="mp-start-btn"
+                                class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold tracking-wide transition flex items-center space-x-2 shadow-md">
+                                <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                                <span>MULAI QUIZ BARENG</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Player Waiting Indicator -->
+                    <div id="mp-player-wait" class="hidden pt-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div class="flex items-center space-x-3 text-xs font-mono text-amber-600 dark:text-amber-400">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
+                            <span>Menunggu pembuat soal memulai sesi quiz...</span>
+                        </div>
+                        <button onclick="multiplayer.leaveRoom()" class="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-mono hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
+                            Keluar Room
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MP SUB-VIEW 2: COUNTDOWN 3-2-1 -->
+            <div id="mp-countdown" class="hidden max-w-xl mx-auto py-16 text-center space-y-4">
+                <span class="text-xs font-mono uppercase tracking-widest text-zinc-500">Bersiap Berlomba...</span>
+                <div id="mp-countdown-number" class="text-7xl font-pixel text-emerald-500 animate-pixel-pop">3</div>
+                <p id="mp-countdown-quiz" class="text-sm font-semibold text-zinc-700 dark:text-zinc-300"></p>
+            </div>
+
+            <!-- MP SUB-VIEW 3: PLAYER LIVE RACE -->
+            <div id="mp-race" class="hidden space-y-5 sm:space-y-6">
+                <!-- Race Header -->
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-sm">
+                    <div class="flex items-center space-x-3 min-w-0">
+                        <span class="text-[10px] font-pixel px-2 sm:px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">LIVE</span>
+                        <div class="min-w-0">
+                            <div id="mp-race-player-name" class="text-xs font-mono text-zinc-500 truncate">Peserta</div>
+                            <h3 id="mp-race-quiz-title" class="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">Judul Kuis</h3>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 sm:flex sm:items-center gap-2 sm:space-x-5 font-mono text-xs border-t sm:border-t-0 border-zinc-200 dark:border-zinc-800 pt-2.5 sm:pt-0 text-center sm:text-left">
+                        <div>
+                            <span class="text-zinc-500 block text-[10px] uppercase">Waktu</span>
+                            <span id="mp-race-timer" class="text-zinc-900 dark:text-zinc-100 font-bold text-sm sm:text-base">02:00</span>
+                        </div>
+                        <div>
+                            <span class="text-zinc-500 block text-[10px] uppercase">Rank</span>
+                            <span id="mp-race-rank" class="text-amber-600 dark:text-amber-400 font-bold text-sm sm:text-base">#1</span>
+                        </div>
+                        <div>
+                            <span class="text-zinc-500 block text-[10px] uppercase">Streak</span>
+                            <span id="mp-race-streak" class="text-emerald-600 dark:text-emerald-400 font-bold text-sm sm:text-base">0x</span>
+                        </div>
+                        <div>
+                            <span class="text-zinc-500 block text-[10px] uppercase">Skor</span>
+                            <span id="mp-race-score" class="text-zinc-900 dark:text-zinc-100 font-bold text-sm sm:text-base">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+                    <!-- Main Question & Options -->
+                    <div class="lg:col-span-2 space-y-4 sm:space-y-5 relative">
+                        <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4 shadow-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-500">
+                                <span id="mp-question-progress">Soal 1 dari 5</span>
+                                <span id="mp-question-speed-hint" class="hidden sm:inline">Jawab cepat untuk bonus poin!</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                <div id="mp-progress-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <h2 id="mp-question-text" class="text-base sm:text-lg md:text-2xl font-bold text-zinc-900 dark:text-zinc-100 leading-relaxed pt-1 sm:pt-2">
+                                Memuat pertanyaan...
+                            </h2>
+                            <div id="mp-feedback-banner" class="hidden rounded-xl px-4 py-2.5 text-xs font-mono font-bold text-center"></div>
+                        </div>
+
+                        <div id="mp-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5"></div>
+                    </div>
+
+                    <!-- Live Leaderboard Sidebar -->
+                    <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4 shadow-sm h-fit">
+                        <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                            <div class="flex items-center space-x-2">
+                                <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i>
+                                <h4 class="text-xs font-mono font-bold uppercase text-zinc-800 dark:text-zinc-200">Peringkat Langsung</h4>
+                            </div>
+                            <span class="text-[10px] font-mono text-emerald-500 animate-pulse">● LIVE</span>
+                        </div>
+                        <div id="mp-race-leaderboard" class="space-y-2.5 max-h-96 overflow-y-auto">
+                            <!-- Live ranks injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MP SUB-VIEW 4: HOST LIVE SPECTATOR DASHBOARD -->
+            <div id="mp-host-live" class="hidden max-w-5xl mx-auto space-y-5 sm:space-y-6">
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[10px] font-pixel px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">HOST MONITOR</span>
+                            <span class="text-xs font-mono text-zinc-500">Kode: <strong id="mp-host-live-code" class="text-zinc-900 dark:text-zinc-100"></strong></span>
+                        </div>
+                        <h3 id="mp-host-live-title" class="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 mt-1 truncate">Judul Kuis</h3>
+                    </div>
+
+                    <div class="flex items-center justify-between sm:justify-end gap-4 sm:space-x-5">
+                        <div class="text-left sm:text-right font-mono">
+                            <span class="text-[10px] text-zinc-500 block uppercase">Sisa Waktu</span>
+                            <span id="mp-host-timer" class="text-lg font-bold text-zinc-900 dark:text-zinc-100">02:00</span>
+                        </div>
+                        <button onclick="multiplayer.hostEndQuiz()"
+                            class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shrink-0">
+                            Akhiri Sesi
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                        <h4 class="text-xs sm:text-sm font-mono font-bold uppercase text-zinc-800 dark:text-zinc-200 flex items-center space-x-2">
+                            <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-500 shrink-0"></i>
+                            <span>Papan Peringkat Live</span>
+                        </h4>
+                        <span id="mp-host-finished-count" class="text-xs font-mono text-zinc-500">0 / 0 Selesai</span>
+                    </div>
+                    <div id="mp-host-leaderboard" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- MP SUB-VIEW 5: FINAL PODIUM & LEADERBOARD -->
+            <div id="mp-podium" class="hidden max-w-4xl mx-auto space-y-5 sm:space-y-6">
+                <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 md:p-8 text-center space-y-5 sm:space-y-6 shadow-sm">
+                    <div class="space-y-2">
+                        <span class="text-[10px] font-pixel text-amber-500 uppercase tracking-widest">HASIL AKHIR QUIZ BARENG</span>
+                        <h2 id="mp-podium-title" class="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">Peringkat Juara</h2>
+                        <p id="mp-podium-subtitle" class="text-xs font-mono text-zinc-500"></p>
+                    </div>
+
+                    <!-- Top 3 Podium -->
+                    <div id="mp-top3-podium" class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end pt-4"></div>
+
+                    <!-- Full Ranking Table -->
+                    <div class="text-left space-y-2 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                        <h4 class="text-xs font-mono uppercase text-zinc-500">Semua Peringkat Peserta</h4>
+                        <div id="mp-final-ranking-list" class="space-y-2"></div>
+                    </div>
+
+                    <div class="flex flex-wrap justify-center gap-3 pt-2">
+                        <button id="mp-play-again-btn" onclick="multiplayer.hostBackToLobby()" class="hidden px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                            Kembali ke Lobby (Main Lagi)
+                        </button>
+                        <button onclick="multiplayer.leaveRoom()" class="px-5 py-2.5 rounded-lg bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition">
+                            Kembali ke Beranda
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Player Personal Answer Review -->
+                <div id="mp-personal-review" class="hidden bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-sm">
+                    <h3 class="text-sm font-bold font-mono text-zinc-800 dark:text-zinc-200 uppercase">Review Jawaban Anda</h3>
+                    <div id="mp-review-list" class="space-y-3"></div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- MODAL HOST LIVE QUIZ -->
+    <div id="host-modal" class="fixed inset-0 bg-zinc-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="radio" class="w-4 h-4 text-emerald-500"></i>
+                    <h3 class="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">Buat Room Quiz Bareng</h3>
+                </div>
+                <button onclick="multiplayer.closeHostModal()" class="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <form onsubmit="multiplayer.createRoom(event)" class="space-y-4">
+                <input type="hidden" id="host-quiz-id">
+                <div class="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                    <span class="text-[10px] font-mono text-zinc-500 uppercase block">Kuis Terpilih</span>
+                    <span id="host-quiz-name" class="text-sm font-bold text-zinc-900 dark:text-zinc-100"></span>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Nama Pembuat / Host</label>
+                    <input type="text" id="host-name-input" required maxlength="18" value="Host"
+                        class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Durasi Total Sesi Lomba</label>
+                    <select id="host-duration-select" class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none">
+                        <option value="60">1 Menit (Kilat)</option>
+                        <option value="120" selected>2 Menit (Standar)</option>
+                        <option value="180">3 Menit</option>
+                        <option value="300">5 Menit</option>
+                        <option value="600">10 Menit</option>
+                    </select>
+                </div>
+
+                <label class="flex items-center space-x-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                    <input type="checkbox" id="host-shuffle-input" checked class="rounded accent-emerald-500">
+                    <span>Acak urutan soal untuk peserta</span>
+                </label>
+
+                <div class="pt-2 flex justify-end space-x-2">
+                    <button type="button" onclick="multiplayer.closeHostModal()" class="px-4 py-2 border border-zinc-300 dark:border-zinc-800 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">Batal</button>
+                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition flex items-center space-x-1.5">
+                        <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+                        <span>Buka Lobby Room</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL JOIN LIVE QUIZ -->
+    <div id="join-modal" class="fixed inset-0 bg-zinc-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="swords" class="w-4 h-4 text-emerald-500"></i>
+                    <h3 class="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">Gabung Quiz Bareng</h3>
+                </div>
+                <button onclick="multiplayer.closeJoinModal()" class="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                Tidak perlu login Google. Cukup masukkan <strong>Kode Room</strong> dan buat <strong>Nama</strong> Anda agar terlihat di dashboard pembuat soal.
+            </p>
+
+            <form onsubmit="multiplayer.joinFromModal(event)" class="space-y-4">
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Kode Room</label>
+                    <input type="text" id="modal-join-pin" required maxlength="6" placeholder="Contoh: QZ4921"
+                        class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2.5 text-base font-mono uppercase tracking-widest text-center text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Buat Nama Anda (Wajib)</label>
+                    <input type="text" id="modal-join-name" required maxlength="18" placeholder="Buat nama tampilan Anda..."
+                        class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2.5 text-sm sm:text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="pt-2 flex justify-end space-x-2">
+                    <button type="button" onclick="multiplayer.closeJoinModal()" class="px-4 py-2 border border-zinc-300 dark:border-zinc-800 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">Batal</button>
+                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition flex items-center space-x-1.5">
+                        <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                        <span>Masuk Lobby</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL AI QUIZ GENERATOR (LIVE PROXY READY) -->
+    <div id="ai-modal" class="fixed inset-0 bg-zinc-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-500 dark:text-zinc-200"></i>
+                    <h3 class="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">AI Quiz Generator</h3>
+                </div>
+                <button onclick="app.closeAiModal()" class="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Prompt Topik Soal</label>
+                    <textarea id="ai-prompt" rows="3" placeholder="Contoh: Buat 5 soal kuis tentang Dasar-dasar Pemrograman Laravel..." class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Jumlah Soal</label>
+                        <select id="ai-count" class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none">
+                            <option value="3">3 Soal</option>
+                            <option value="5" selected>5 Soal</option>
+                            <option value="10">10 Soal</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Tingkat Kesulitan</label>
+                        <select id="ai-difficulty" class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none">
+                            <option value="Mudah">Mudah</option>
+                            <option value="Sedang" selected>Sedang</option>
+                            <option value="Sulit / Spesialis">Sulit / Spesialis</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end space-x-2">
+                <button onclick="app.closeAiModal()" class="px-4 py-2 border border-zinc-300 dark:border-zinc-800 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">Batal</button>
+                <button id="ai-submit-btn" onclick="app.generateQuizWithAI()" class="px-5 py-2 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-bold rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition flex items-center space-x-2">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>Generate Kuis</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL KONFIGURASI SUPABASE GOOGLE AUTH -->
+    <div id="supabase-config-modal" class="fixed inset-0 bg-zinc-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+                    <h3 class="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">Hubungkan Supabase Auth</h3>
+                </div>
+                <button onclick="auth.closeConfigModal()" class="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Masukkan <strong>Supabase Project URL</strong> dan <strong>Anon Key</strong> Anda (atau isi <code>SUPABASE_URL</code> & <code>SUPABASE_ANON_KEY</code> di <code>.env.local</code> / Vercel).
+            </p>
+
+            <form onsubmit="auth.saveConfig(event)" class="space-y-3">
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Supabase URL</label>
+                    <input type="url" id="sb-url-input" required placeholder="https://xxxxx.supabase.co"
+                        class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-xs font-mono text-zinc-600 dark:text-zinc-400 uppercase">Supabase Anon Key</label>
+                    <input type="text" id="sb-key-input" required placeholder="eyJhbGciOi..."
+                        class="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="pt-2 flex justify-end space-x-2">
+                    <button type="button" onclick="auth.closeConfigModal()" class="px-4 py-2 border border-zinc-300 dark:border-zinc-800 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition">
+                        Simpan & Login Google
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL WAJIB LOGIN GOOGLE -->
+    <div id="login-required-modal" class="fixed inset-0 bg-zinc-950/75 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto animate-pixel-pop">
+            <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="lock" class="w-4 h-4 text-amber-500"></i>
+                    <h3 class="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">Login Diperlukan</h3>
+                </div>
+                <button onclick="auth.closeLoginRequiredModal()" class="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="space-y-2">
+                <p id="login-required-message" class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                    Untuk menggunakan fitur ini, Anda harus login dengan akun Google terlebih dahulu.
+                </p>
+                <p class="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                    Catatan: Anda tetap bisa mencoba Mode Solo atau Gabung Quiz Bareng sebagai peserta tanpa login.
+                </p>
+            </div>
+
+            <div class="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <button type="button" onclick="auth.closeLoginRequiredModal()" class="px-4 py-2 border border-zinc-300 dark:border-zinc-800 text-xs font-mono rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                    Nanti Saja
+                </button>
+                <button type="button" onclick="auth.loginFromRequiredModal()" class="px-4 py-2 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-bold rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition flex items-center justify-center space-x-2 shadow-sm">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                    </svg>
+                    <span>Login dengan Google</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 py-4 text-center text-xs font-mono text-zinc-500 dark:text-zinc-600 transition-colors">
+        © 2026 QUIZ APP — Next-Gen Evaluation Platform
+    </footer>
+
+    <!-- Custom Application Logic -->
+    <script src="app.js"></script>
+</body>
+</html>
